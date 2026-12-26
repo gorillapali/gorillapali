@@ -13,3 +13,4 @@ Telepítés: lásd `TELEPITES.md`.
 Frissítés: módosítás után a `sw.js`-ben növeld a verziót (`gorilla-pali-v2`), töltsd fel újra,
 majd nyisd meg az appot internettel, zárd be, és nyisd meg még egyszer.
 A mentés kulcsa `gpts1`; ne változtasd meg, különben eltűnik a haladás.
+.
