@@ -1,0 +1,174 @@
+<!doctype html><html lang="hu"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#1b2250"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Gorilla Pali"><meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-180.png">
+<title>Gorilla Pali: Turbós Swift</title>
+<meta name="claude:search" content="Magyar rajzfilmes, végtelenített platformjáték: Gorilla Pali vagy Peti vezet és ugrat, forintot, fát és XP-t gyűjt, majd a sötétkék Swiftjét tuningolja. Telefonon és gépen játszható.">
+<style>
+:root{color-scheme:light dark;--bg:#ffe9a8;--ink:#1b2250;--hi:#ff6b1a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root{--bg:#1b2250;--ink:#ffe9a8}}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
+body{position:relative;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+canvas{width:100%;height:100%;display:block;touch-action:none}
+#hud{position:absolute;top:0;left:0;right:0;display:flex;flex-wrap:wrap;gap:4px 10px;padding:8px;background:var(--bg);font-weight:700;font-size:14px}
+#hud button{margin-left:auto;width:auto;padding:2px 12px}
+#ui{position:absolute;inset:0;overflow:auto;background:var(--bg);padding:16px;text-align:center}
+#ui>div{max-width:420px;margin:auto}
+h1{font:900 30px/1.05 Impact,"Arial Black",sans-serif;color:var(--hi);margin:8px}
+button{width:100%;margin:4px 0;padding:11px;border:3px solid var(--ink);border-radius:14px;background:var(--bg);color:var(--ink);font:700 16px system-ui;cursor:pointer}
+button.go{background:var(--hi);color:#1b2250}button:disabled{opacity:.45}
+#ui canvas{width:100%;height:auto}[hidden]{display:none!important}
+html,body{overscroll-behavior:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}#ui{touch-action:pan-y;padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}#hud{padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right))}#hud button{min-height:36px}
+</style></head><body>
+<canvas id="c"></canvas><div id="hud" hidden></div><div id="ui"></div>
+<script>
+// ===== MENTÉS (később online adatbázisra cserélhető) =====
+const KEY='gpts1',DEF={ch:0,ft:0,wood:0,xp:0,best:0,snd:1,up:{},punto:0,car:0,st:{runs:0,dist:0,coins:0,swift:0,punto:0,time:0},done:{}};
+const Store={load(){try{const d=JSON.parse(localStorage.getItem(KEY))||{};return{...DEF,...d,st:{...DEF.st,...d.st},up:{...d.up},done:{...d.done}}}catch(e){return JSON.parse(JSON.stringify(DEF))}},save(d){try{localStorage.setItem(KEY,JSON.stringify(d))}catch(e){}}};
+let S=Store.load();const save=()=>Store.save(S);
+const $=i=>document.getElementById(i),cv=$('c'),X=cv.getContext('2d'),ui=$('ui'),hud=$('hud');
+const CARS=[{n:'Suzuki Swift (2004)',c:'#1d2f7a',a:'#1f6fff',k:0,mul:3},{n:'Fiat Punto (2005)',c:'#ff7a14',a:'#ff9a1f',k:1,mul:3},{n:'VW Golf 4',c:'#8b9099',a:'#b4bac4',k:2,mul:6},{n:'Audi (1999)',c:'#2b2b33',a:'#555866',k:5,mul:9},{n:'BMW sedan',c:'#8a1538',a:'#c21f52',k:10,mul:12}];
+function fix(){if(!S.own)S.own=[1,S.punto?1:0,0,0,0];if(!S.ups)S.ups=[{...S.up},S.punto?{...S.up}:{},{},{},{}];S.slots=S.slots||2;S.st.wood=S.st.wood||0;if(!S.tier){S.tier=1;S.base={coins:S.st.coins,wood:S.st.wood,rare:S.st.swift+S.st.punto};S.done={}}}fix();
+const parts=()=>S.ups.reduce((n,u)=>n+Object.keys(u).length,0);
+const lvl=()=>1+Math.floor(Math.sqrt(S.xp/100)),pick=a=>a[Math.random()*a.length|0],R=(a,b)=>a+Math.random()*(b-a);
+// ===== HANG =====
+let AC;function snd(f,f2,d=.12,type='square'){if(!S.snd)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume();const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(.08,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+d)}catch(e){}}
+function blowoff(){if(!S.snd)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume();const n=AC.sampleRate*.7|0,b=AC.createBuffer(1,n,AC.sampleRate),d=b.getChannelData(0);
+for(let i=0;i<n;i++){const t=i/AC.sampleRate,fl=t<.25?1:.55+.45*Math.sign(Math.sin(t*150));d[i]=(Math.random()*2-1)*fl*Math.min(1,t*80)*Math.pow(1-i/n,2)}
+const src=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain(),t=AC.currentTime;src.buffer=b;f.type='bandpass';f.Q.value=1.2;f.frequency.setValueAtTime(4500,t);f.frequency.exponentialRampToValueAtTime(1200,t+.7);g.gain.value=.5;src.connect(f);f.connect(g);g.connect(AC.destination);src.start()}catch(e){}}
+// ===== RAJZ =====
+function box(c,x,y,w,h,f,r=6){c.fillStyle=f;c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.fill()}
+function dot(c,x,y,r,f){c.fillStyle=f;c.beginPath();c.arc(x,y,r,0,7);c.fill()}
+function line(c,pts,col,w){c.strokeStyle=col;c.lineWidth=w;c.lineCap='round';c.lineJoin='round';c.beginPath();pts.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.stroke()}
+function ape(c,x,y,ch,pose,t){const shirt=ch?'#2f7de1':'#fff',fur='#3d3438',skin='#c99a78',run=pose=='run',s=run?Math.sin(t*14):0;
+c.save();c.translate(x,y);if(pose=='dead'){c.translate(0,-16);c.rotate(-1.5)}
+const up=pose=='jump',fall=pose=='fall';
+for(const k of[-1,1]){const f=s*k*16;line(c,[[k*5,-26],[up?k*14:f*.5+k*3,up?-18:-13],[up?k*8:fall?k*18:f,up?-6:-3-Math.max(0,s*k)*7]],fur,11)}
+const arm=k=>line(c,[[k*12,-50],[up?k*28:fall?k*30:k*18-s*k*9,up?-64:fall?-52:-36],[up?k*24:fall?k*38:k*12-s*k*20,up?-80:fall?-64:-22]],fur,10);
+arm(-1);box(c,-17,-57,34,35,shirt,12);line(c,[[-6,-56],[0,-46],[6,-56]],'#1b2250',2);for(let i=0;i<3;i++)dot(c,0,-42+i*7,1.5,'#1b2250');arm(1);
+dot(c,-15,-70,7,fur);dot(c,19,-70,7,fur);dot(c,2,-70,18,fur);box(c,-9,-79,28,26,skin,12);
+dot(c,0,-72,7,'#fff');dot(c,13,-73,5,'#fff');
+if(pose=='dead'){for(const e of[0,13]){line(c,[[e-3,-75],[e+3,-69]],'#000',2);line(c,[[e+3,-75],[e-3,-69]],'#000',2)}}else{dot(c,2,-71,2.5,'#000');dot(c,13,-74,1.5,'#000')}
+line(c,[[-7,-81],[5,-78]],fur,4);line(c,[[9,-80],[18,-84]],fur,4);dot(c,6,-64,1.5,fur);dot(c,11,-64,1.5,fur);
+box(c,-1,-61,17,7,'#5a1f24',3);box(c,3,-61,4,4,'#fff',1);box(c,8,-58,6,9,'#f26d85',3);
+if(lvl()>=3){box(c,-6,-77,12,7,'#111',2);box(c,8,-78,11,7,'#111',2)}
+if(lvl()>=5){box(c,-11,-92,27,10,'#ff6b1a',7);box(c,10,-86,16,4,'#ff6b1a',2)}
+c.restore()}
+function car(c,x,y,k,col,u={}){const m=u.m||0,sed=m>=3;c.save();c.translate(x,y);c.scale(k,k);const l=u.suspension?5:0;c.translate(0,l);
+if(u.exhaust){box(c,-74,-17,16,7,'#bbb',3);dot(c,-82,-14,4,'#999')}
+box(c,sed?-68:-60,-34,sed?(m==4?136:132):122,26,col,m==2?6:11);c.fillStyle=col;c.beginPath();
+if(sed){c.moveTo(-66,-30);c.lineTo(-64,-41);c.lineTo(-45,-42);c.lineTo(-33,-61);c.quadraticCurveTo(-4,-69,17,-60);c.lineTo(42,-32)}
+else if(m==2){c.moveTo(-59,-30);c.lineTo(-55,-62);c.lineTo(11,-63);c.lineTo(41,-32)}
+else{c.moveTo(-56,-30);c.lineTo(-48,-61);c.quadraticCurveTo(-5,-70,18,-58);c.lineTo(40,-32)}c.fill();
+const L=sed?-37:m==2?-45:-45;c.fillStyle='#bfe8ff';c.beginPath();c.moveTo(L,-36);c.lineTo(L+(sed?9:5),-55);c.lineTo(10,-56);c.lineTo(29,-36);c.fill();
+if(u.drv!=null){c.save();c.clip();c.translate(10,-13);c.scale(.5,.5);ape(c,0,0,u.drv,u.pose||'sit',0);c.restore()}
+line(c,[[-10,-57],[-8,-35]],col,m==2?7:5);
+if(u.drv!=null){const q=[[4,-40],[9,-31],[21,-33]];line(c,q,'#17171c',12);line(c,q,u.drv?'#4db8ff':'#fff',9);dot(c,23,-34,4.5,'#3d3438')}
+if(m==4){box(c,58,-29,4,11,'#ddd',2);box(c,63,-29,4,11,'#ddd',2);box(c,48,-32,10,6,'#fff7b0',3)}else box(c,sed?52:48,-31,13,m==3?7:9,'#fff7b0',m==2?2:4);
+if(m==1)box(c,-55,-58,7,28,'#e33',3);else box(c,sed?-68:-60,-33,7,m==2?18:13,'#e33',2);
+if(u.turbo){box(c,26,-41,22,9,'#cfd6dd',4);dot(c,30,-37,3,'#555')}
+if(u.engine)line(c,[[-35,-22],[35,-22]],'#ff6b1a',4);
+if(u.perf){const t=sed?-48:-66;box(c,-68,t,24,6,'#111',2);line(c,[[-56,t+6],[-54,t+14]],'#111',3)}
+c.translate(0,-l);for(const w of[sed?-42:-37,sed?43:39]){dot(c,w,-10,14,'#17171c');dot(c,w,-10,8,u.wheels?'#ffc928':'#aab');if(u.wheels)for(let a=0;a<6;a+=1.05)line(c,[[w,-10],[w+Math.cos(a)*8,-10+Math.sin(a)*8]],'#7a5500',2)}
+c.restore()}
+function item(c,o,t){const y=o.y+Math.sin(t*5+o.x/40)*4,x=o.x;
+if(o.k=='ft'){dot(c,x,y,13,'#b98500');dot(c,x,y,10,'#ffd23f');c.fillStyle='#6b4a00';c.font='bold 12px system-ui';c.fillText('Ft',x,y+4)}
+else if(o.k=='xp'){c.save();c.translate(x,y);c.rotate(t*2);box(c,-11,-11,22,22,'#8a3ffc',4);c.restore();c.fillStyle='#fff';c.font='bold 11px system-ui';c.fillText('XP',x,y+4)}
+else if(o.k=='wood'){for(const d of[-5,6]){box(c,x-15,y+d-5,30,10,'#9c5a24',5);dot(c,x+11,y+d,4,'#e8b877')}}
+else{dot(c,x,y,22,'#fff8');car(c,x,y+11,.36,o.k=='swift'?'#1d2f7a':'#ff7a14')}}
+// ===== PÁLYA =====
+const Z=[['Falusi út','#8fd3ff','#7fbf5a','#b98a58'],['Erdő','#b7e4c7','#2d7a4b','#6b5336'],['Benzinkút','#ffd08a','#b07d62','#555a66'],['Műhely','#cbb8e8','#6d5a8c','#6a6a72'],['Autós negyed','#ff9e8a','#4b4e88','#3c3f55']];
+function prop(c,z,x,g){if(z==0){box(c,x,g-60,70,60,'#fff3d6');c.fillStyle='#c4452d';c.beginPath();c.moveTo(x-8,g-60);c.lineTo(x+35,g-95);c.lineTo(x+78,g-60);c.fill();box(c,x+28,g-32,16,32,'#7a4a22')}
+else if(z==1){box(c,x+28,g-40,12,40,'#6b4423');for(let i=0;i<3;i++)dot(c,x+34,g-55-i*24,32-i*7,'#1f5c38')}
+else if(z==2){box(c,x,g-100,110,16,'#e63946');box(c,x+10,g-84,8,84,'#ddd');box(c,x+60,g-50,28,50,'#f4f4f4');c.fillStyle='#1b2250';c.font='bold 13px system-ui';c.fillText('BENZIN',x+55,g-88)}
+else if(z==3){box(c,x,g-90,110,90,'#8d99ae');box(c,x+15,g-60,80,60,'#2b2d42');for(let i=0;i<4;i++)line(c,[[x+18,g-52+i*13],[x+92,g-52+i*13]],'#556',3)}
+else car(c,x+60,g,.8,'#e63946')}
+let W=640,H=400,GY=300,G=null,mode='menu',T=0;
+function size(){const d=Math.min(devicePixelRatio||1,2),w=innerWidth,h=cv.clientHeight||innerHeight;cv.width=w*d;cv.height=h*d;const k=Math.min(w/560,h/400);W=w/k;H=h/k;const old=GY;GY=Math.min(H-70,H*.72);X.setTransform(d*k,0,0,d*k,0,0);if(G){const dy=GY-old;G.y+=dy;[...G.sol,...G.it].forEach(o=>o.y+=dy)}}
+function start(){G={t:0,d:0,v:250,lv:0,x:0,y:GY,vy:0,j:0,sol:[],pit:[],it:[],fx:[],next:W+100,msg:'Indul a Swiftre gyűjtés!',mt:2.5,ft:0,xp:0,wood:0,rec:0};mode='play';ui.hidden=true;hud.hidden=false;size();document.activeElement.blur()}
+function spawn(){const v=G.v,x=G.next,r=Math.random();let w,top=0;
+if(r<.3){w=v*R(.18,.4);G.pit.push({x,w})}
+else if(r<.75){w=R(35,r<.6?70:190);top=R(32,72);G.sol.push({x,y:GY-top,w,h:top})}
+else{w=R(120,230);top=85;G.sol.push({x,y:GY-85,w,h:18,f:1})}
+const q=Math.random(),k=q<.04?'swift':q<.08?'punto':q<.25?'wood':q<.45?'xp':'ft',n=k=='ft'?3:1;
+for(let i=0;i<n;i++)G.it.push({k,x:x+w/2+(i-(n-1)/2)*30,y:GY-top-(r<.3?80:38)});
+G.next=x+w+v*R(.9,1.5)}
+function jump(){if(mode!='play'||G.j>1)return;G.vy=G.j?-560:-650;G.j++;snd(G.j>1?420:260,G.j>1?900:600)}
+function got(o){const n=1+parts();let s;
+if(o.k=='ft'){G.ft+=n;S.ft+=n;S.st.coins++;s='+'+n+' Ft'}
+else if(o.k=='wood'){G.wood+=n;S.wood+=n;S.st.wood++;s='+'+n+' fa'}
+else if(o.k=='xp'){xp(n);s='+'+n+' XP'}
+else{const v=o.k=='swift'?250:150;G.ft+=v;S.ft+=v;S.st[o.k]++;xp(20);s=(o.k=='swift'?'SWIFT! +':'Punto! +')+v+' Ft'}
+G.fx.push({x:o.x,y:o.y,s,a:1});snd(700,1400,.1,'triangle')}
+function say(s){G.msg=s;G.mt=2.5}
+function xp(n){const l=lvl();S.xp+=n;G.xp+=n;if(lvl()>l){S.ft+=lvl()*100;say(lvl()+'. szint! +'+lvl()*100+' Ft');snd(500,1500,.4)}}
+function quests(){const t=S.tier,b=S.base;return[['c','Gyűjts '+50*t+' érmét',S.st.coins-b.coins,50*t],['w','Gyűjts '+20*t+' farakást',S.st.wood-b.wood,20*t],['d','Vezess '+500*t+' métert egyben',G?G.d|0:0,500*t],['r','Szerezz '+2*t+' ritka autót',S.st.swift+S.st.punto-b.rare,2*t]]}
+function check(){const q=quests();for(const[id,n,v,max]of q)if(!S.done[id]&&v>=max){S.done[id]=1;S.ft+=100*S.tier;xp(60*S.tier);say('Kihívás kész: '+n)}
+if(q.every(a=>S.done[a[0]])){S.tier++;S.done={};S.base={coins:S.st.coins,wood:S.st.wood,rare:S.st.swift+S.st.punto};say('Új kihívások: '+S.tier+'. kör!');save()}}
+function die(){mode='dying';G.dt=1;G.vy=-420;snd(400,60,.7,'sawtooth')}
+function over(){mode='over';const m=G.d|0;S.st.runs++;S.st.dist+=m;S.st.time+=G.t|0;const rec=m>S.best;if(rec){S.best=m;xp(50)}save();hud.hidden=true;
+show(`<h1>${pick(['Pali lefejelte a valóságot!','A Punto megint gyorsabb volt nálad!','Pali megint elhagyta az olajbeöntő sapkát!','Ez nem esés, ez tesztvezetés.'])}</h1><p>${rec?'<b>Új rekord!</b><br>':''}Táv: ${m} m<br>Pénz: +${G.ft} Ft<br>Fa: +${G.wood}<br>XP: +${G.xp}<br>Rekord: ${S.best} m</p>`,[['Újra!',pickCar,'go'],['Főmenü',menu]])}
+function step(dt){if(mode=='dying'){G.dt-=dt;G.vy+=1800*dt;G.y=Math.min(G.y+G.vy*dt,H+80);if(G.dt<=0)over();return}
+G.t+=dt;const lv=Math.floor(G.t/20);if(lv>G.lv){G.lv=lv;if(lv<=10){say(pick(['PALI, KAPCSOLD BE A TURBÓT!','Ez nem rozsda, ez súlycsökkentés!','A turbó még nincs meg, de a remény él!','A sofőr már nem normális!']));snd(200,1200,.5,'sawtooth')}}
+G.v+=(250*Math.min(Math.pow(1.08,lv),2)-G.v)*Math.min(1,dt/2);
+const rs=Math.floor(Math.round(G.v*4)/500);if(rs>(G.rs||2)){G.rs=rs;blowoff()}const m=G.v*dt,px=110,old=G.y,om=G.d|0;G.d+=m/20;if((G.d/10|0)>(om/10|0))xp(1);
+for(const a of[G.sol,G.pit,G.it,G.fx])a.forEach(o=>o.x-=m);G.next-=m;while(G.next<W+200)spawn();
+G.vy+=1800*dt;G.y+=G.vy*dt;let land=null;
+const pit=G.pit.some(p=>px-8>p.x&&px+8<p.x+p.w);
+if(!pit&&G.y>=GY){if(old<=GY+8)land=GY;else return die()}
+for(const s of G.sol){if(px+28<s.x||px-28>s.x+s.w)continue;if(G.vy>=0&&old<=s.y+8&&G.y>=s.y)land=Math.min(land??s.y,s.y);else if(G.y>s.y+8&&G.y-52<s.y+s.h)return die()}
+if(land!=null){G.y=land;G.vy=0;G.j=0}else if(!G.j)G.j=1;
+if(G.y>GY+110)return die();
+G.it=G.it.filter(o=>{if(Math.abs(o.x-px)<45&&o.y>G.y-95&&o.y<G.y+8){got(o);return false}return o.x>-40});
+G.sol=G.sol.filter(o=>o.x+o.w>-20);G.pit=G.pit.filter(o=>o.x+o.w>-20);
+G.fx=G.fx.filter(f=>(f.y-=40*dt,(f.a-=dt)>0));G.mt-=dt;
+check();
+if((G.t|0)!=G.sv){G.sv=G.t|0;save()}
+const h=`<span>${G.d|0} m</span><span>${S.ft} Ft</span><span>${S.xp} XP</span><span>Szint ${lvl()}</span><span>${Math.round(G.v*4)} rpm</span><span>${G.t|0} mp</span>`;if(h!=G.h){G.h=h;hud.innerHTML=h+'<button id="pb">Szünet</button>';$('pb').onpointerdown=pause}}
+function pause(){if(mode!='play')return;mode='pause';save();show('<h1>Szünet</h1>',[['Folytatás',()=>{mode='play';ui.hidden=true},'go'],['Kilépés',menu]])}
+function draw(){const g=G||{d:0,v:250,y:GY,vy:0,sol:[],pit:[],it:[],fx:[],mt:0},z=(g.d/300|0)%5,[name,sky,hill,road]=Z[z],px=g.d*20||T*60;
+X.fillStyle=sky;X.fillRect(0,0,W,H);dot(X,W-70,90,30,'#fff3a0');
+for(let i=-1;i<W/220+2;i++){dot(X,i*220-(px*.15)%220,GY+60,150,hill)}
+for(let i=0;i<W/300+2;i++)prop(X,z,i*300-(px*.5)%300,GY);
+X.fillStyle=road;X.fillRect(0,GY,W,H-GY);X.fillStyle='#fff9';for(let x=-(px%90);x<W;x+=90)X.fillRect(x,GY+22,40,6);
+for(const p of g.pit){X.fillStyle='#1a1020';X.fillRect(p.x,GY,p.w,H-GY)}
+for(const s of g.sol){box(X,s.x,s.y,s.w,s.h,s.f?'#ffb02e':'#a9632d',4);box(X,s.x,s.y,s.w,7,'#ffe08a',3);if(!s.f)line(X,[[s.x+5,s.y+10],[s.x+s.w-5,s.y+s.h-5]],'#6e3b17',4)}
+X.textAlign='center';g.it.forEach(o=>item(X,o,T));
+if(G){const dead=mode=='dying'||mode=='over';X.save();X.translate(110,g.y);X.rotate(dead?.6:Math.max(-.2,Math.min(.2,g.vy/3000)));car(X,0,0,.75,paint(),{...look(),drv:S.ch,pose:dead?'dead':'sit'});X.restore()}
+if(g.v>290){X.globalAlpha=Math.min(1,(g.v-290)/150);for(let i=0;i<9;i++){const x=W-((T*900+i*173)%(W+80)),y=80+i*47%(GY-90);line(X,[[x,y],[x+60,y]],'#fff',3)}X.globalAlpha=1}
+X.font='bold 18px system-ui';X.fillStyle='#1b2250';g.fx.forEach(f=>{X.fillText(f.s,f.x,f.y)});
+if(g.mt>0){box(X,10,140,W-20,36,'#1b2250');X.fillStyle='#ffd23f';X.fillText(g.msg,W/2,164)}
+if(G){X.fillStyle='#1b2250';X.fillText(name,W/2,GY+52)}}
+// ===== MENÜK =====
+function show(html,btns){ui.hidden=false;ui.innerHTML='<div>'+html+'</div>';for(const[n,f,cl,dis]of btns){const b=document.createElement('button');b.textContent=n;b.className=cl||'';b.disabled=!!dis;b.onclick=()=>{snd(500,700,.05);f()};ui.firstChild.appendChild(b)}}
+function preview(f){const p=document.createElement('canvas');p.width=640;p.height=300;const c=p.getContext('2d');c.scale(2,2);f(c);ui.firstChild.insertBefore(p,ui.firstChild.children[1]||null)}
+function menu(){G=null;mode='menu';hud.hidden=true;size();
+show(`<h1>GORILLA PALI:<br>TURBÓS SWIFT</h1><p>Legjobb: <b>${S.best} m</b>. ${S.ups[S.car].turbo?'Turbó a helyén, a szomszéd retteg.':'A turbó még nincs meg, de a remény hal meg utoljára.'}</p>`,[['Játék indítása',pickCar,'go'],['Karakterválasztás',chars],['Garázs',garage],['Statisztikák',stats],['Beállítások',opts]]);
+preview(c=>{car(c,160,135,1.8,paint(),{...look(),drv:S.ch})})}
+function chars(){show('<h1>Ki vezet ma?</h1>',[['Gorilla Pali (fehér ing)'+(S.ch?'':' ✓'),()=>{S.ch=0;save();chars()}],['Gorilla Peti (kék ing)'+(S.ch?' ✓':''),()=>{S.ch=1;save();chars()}],['Vissza',menu]]);preview(c=>{c.fillStyle='#8fd3ff';c.fillRect(0,0,320,150);ape(c,90,135,0,'run',.1);ape(c,230,135,1,'run',.33)})}
+function pickCar(){G=null;mode='menu';hud.hidden=true;size();
+show('<h1>Melyikbe ülsz?</h1>',[...CARS.map((a,i)=>[S.own[i]?a.n:a.n+': a garázsban vehető meg',()=>{S.car=i;save();start()},'go',!S.own[i]]),['Vissza',menu]]);fleet()}
+function fleet(){const p=document.createElement('canvas');p.width=640;p.height=420;const c=p.getContext('2d');c.scale(2,2);c.fillStyle='#8d99ae';c.fillRect(0,0,320,210);
+CARS.forEach((a,i)=>{c.globalAlpha=S.own[i]?1:.3;car(c,82+(i%2)*156,62+(i/2|0)*68,.9,paint(i),{...look(i),drv:S.own[i]?S.ch:null})});ui.firstChild.insertBefore(p,ui.firstChild.children[1])}
+const UP=[['turbo','Turbófeltöltő',3000,15],['engine','Motorerősítés',900,5],['exhaust','Sportkipufogó',500,3],['wheels','Új felnik',700,0],['suspension','Futómű (ültetés)',600,4],['paint','Fényezés',400,2],['perf','Teljesítménycsomag + szárny',1500,8]];
+const paint=(i=S.car)=>S.ups[i].paint?CARS[i].a:CARS[i].c;
+const look=(i=S.car)=>({...S.ups[i],m:i});
+const carView=()=>preview(c=>{c.fillStyle='#8d99ae';c.fillRect(0,0,320,150);car(c,160,135,1.9,paint(),{...look(),drv:S.ch})});
+const can=(f,w,x=0)=>S.ft>=f&&S.wood>=w&&S.xp>=x;
+function pay(f,w){S.ft-=f;S.wood-=w;snd(300,1400,.4)}
+function garage(){const n=S.own.filter(Boolean).length,free=n<S.slots,u=S.ups[S.car],a=CARS[S.car];
+const cars=CARS.map((v,i)=>{if(S.own[i])return[(i==S.car?'✓ ':'Átülök: ')+v.n,()=>{S.car=i;save();garage()},'',i==S.car];
+const f=10000*v.k,w=100*v.k,x=500*v.k;return[`${v.n}: ${f} Ft, ${w} fa, ${x} XP kell${free?'':' (nincs hely)'}`,()=>{pay(f,w);S.own[i]=1;S.car=i;save();garage()},'go',!free||!can(f,w,x)]});
+const slot=S.slots<CARS.length?[[`+1 garázshely: 6000 Ft, 2800 fa, 3000 XP kell`,()=>{pay(6000,2800);S.slots++;save();garage()},'go',!can(6000,2800,3000)]]:[];
+show(`<h1>A garázs</h1><p>${a.n}<br>${S.ft} Ft, ${S.wood} fa, ${S.xp} XP<br>Garázshely: ${n}/${S.slots}. Felvételenként: +${1+parts()}</p>`,[...cars,...slot,
+...UP.map(([id,t,f,w])=>{f*=a.mul;w*=a.mul;return[u[id]?t+' ✓':`${t}: ${f} Ft, ${w} fa`,()=>{pay(f,w);u[id]=1;save();garage()},'',u[id]||!can(f,w)]}),['Vissza',menu]]);carView()}
+function stats(){const s=S.st;show(`<h1>Statisztikák</h1><p>Szint: ${lvl()} (${S.xp} XP)<br>Rekord: ${S.best} m<br>Menetek: ${s.runs}<br>Össztáv: ${s.dist} m<br>Játékidő: ${s.time} mp<br>Érmék: ${s.coins}<br>Swiftek: ${s.swift}, Puntók: ${s.punto}</p><p><b>${S.tier}. kör kihívásai (+${60*S.tier} XP, +${100*S.tier} Ft)</b><br>${quests().map(q=>(S.done[q[0]]?'✅ ':'⬜ ')+q[1]+(q[0]=='d'||S.done[q[0]]?'':' ('+q[2]+'/'+q[3]+')')).join('<br>')}</p>`,[['Vissza',menu]])}
+function opts(sure){show('<h1>Beállítások</h1>',[['Hang: '+(S.snd?'BE':'KI'),()=>{S.snd=S.snd?0:1;save();opts()}],[sure===1?'Biztos? Minden elvész!':'Mentés törlése',()=>{if(sure===1){S=JSON.parse(JSON.stringify(DEF));fix();save();menu()}else opts(1)}],['Vissza',menu]])}
+addEventListener('keydown',e=>{if(mode=='play'&&(e.code=='Space'||e.code=='ArrowUp')){e.preventDefault();if(!e.repeat)jump()}});
+cv.addEventListener('pointerdown',e=>{e.preventDefault();jump()});
+addEventListener('resize',size);document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+let last=0;function loop(n){const dt=Math.min((n-last)/1000||0,1/30);last=n;if(mode!='pause'){T+=dt;if(mode=='play'||mode=='dying')step(dt);draw()}requestAnimationFrame(loop)}
+menu();requestAnimationFrame(loop);
+</script><script>if('serviceWorker'in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();</script>
+</body></html>
